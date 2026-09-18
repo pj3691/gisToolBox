@@ -1,0 +1,115 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "gis-imagery",
+  "name": "影像切片：栅格 → XYZ 金字塔瓦片",
+  "version": "1.0.0",
+  "description": "把影像栅格切成 XYZ 金字塔图片瓦片（JPEG/PNG），并生成 layer.json。y 轴为 XYZ/slippyMap 约定（自北向南），与地形切片的 TMS 相反。",
+  "category": "地形 / 影像切片",
+  "tags": ["imagery", "cesium", "tiles", "gdal"],
+  "owner": "DataProcessing/Terrain",
+  "runtime": "exe",
+  "entry": "gis-imagery.exe",
+  "env": {
+    "DTOOL_PROTOCOL": "jsonl",
+    "PROJ_DATA": "{toolsDir}/_shared/gdal/proj_data",
+    "GDAL_DATA": "{toolsDir}/_shared/gdal/gdal_data"
+  },
+  "pathPrepend": ["{toolsDir}/_shared/gdal"],
+  "encoding": "utf8",
+  "timeoutMs": 7200000,
+  "concurrency": 1,
+  "passParamsArgs": false,
+  "args": [
+    "-i", "{params.input}",
+    "-o", "{outputDir}/imagery",
+    ["--min-level", "{params.minLevel}"],
+    ["--max-level", "{params.maxLevel}"],
+    ["--tile-size", "{params.tileSize}"],
+    ["--format", "{params.format}"],
+    ["--quality", "{params.quality}"],
+    ["--profile", "{params.profile}"],
+    ["--resampling", "{params.resampling}"],
+    ["--threads", "{params.threads}"]
+  ],
+  "params": {
+    "type": "object",
+    "required": ["input"],
+    "additionalProperties": false,
+    "properties": {
+      "input": {
+        "type": "string",
+        "title": "输入影像",
+        "description": "多波段栅格影像（GeoTIFF 等 GDAL 支持格式）",
+        "minLength": 1,
+        "x-widget": "filePath",
+        "x-file-extensions": [".tif", ".tiff", ".img", ".vrt", ".jp2", ".png", ".jpg", ".jpeg", ".bmp", ".webp"]
+      },
+      "minLevel": { "type": "integer", "title": "最小层级", "default": 0, "minimum": 0, "maximum": 22 },
+      "maxLevel": {
+        "type": "integer",
+        "title": "最大层级",
+        "description": "留空则按源分辨率自动推算",
+        "minimum": 0,
+        "maximum": 22
+      },
+      "tileSize": {
+        "type": "integer",
+        "title": "瓦片边长",
+        "default": 256,
+        "minimum": 16,
+        "maximum": 2048,
+        "x-unit": "像素"
+      },
+      "format": {
+        "type": "string",
+        "title": "输出格式",
+        "description": "JPEG 不支持透明（最多前 3 波段）；需要 alpha 用 PNG（最多前 4 波段）",
+        "default": "jpeg",
+        "enum": ["jpeg", "png"],
+        "x-enumNames": ["JPEG", "PNG"]
+      },
+      "quality": {
+        "type": "integer",
+        "title": "JPEG 质量",
+        "description": "PNG 忽略此项",
+        "default": 90,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "profile": {
+        "type": "string",
+        "title": "瓦片方案",
+        "default": "geodetic",
+        "enum": ["geodetic", "mercator"],
+        "x-enumNames": ["geodetic（EPSG:4326，level 0 东西两块）", "mercator（EPSG:3857，level 0 单块）"]
+      },
+      "resampling": {
+        "type": "string",
+        "title": "重采样算法",
+        "default": "average",
+        "enum": ["nearest", "bilinear", "cubic", "cubicspline", "average"],
+        "x-enumNames": ["最近邻", "双线性", "三次卷积", "三次样条", "平均值"]
+      },
+      "threads": {
+        "type": "integer",
+        "title": "并行线程数",
+        "description": "留空 = CPU 核数",
+        "minimum": 1,
+        "maximum": 128
+      }
+    }
+  },
+  "ui": {
+    "order": ["input", "minLevel", "maxLevel", "tileSize", "format", "quality", "profile", "resampling", "threads"],
+    "groups": [
+      { "title": "输入 / 输出", "fields": ["input"] },
+      { "title": "层级与瓦片", "fields": ["minLevel", "maxLevel", "tileSize", "profile"] },
+      { "title": "编码", "fields": ["format", "quality", "resampling"] },
+      { "title": "执行", "fields": ["threads"] }
+    ]
+  },
+  "output": {
+    "resultFile": null,
+    "collectArtifacts": false
+  }
+}

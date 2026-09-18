@@ -1,0 +1,19 @@
+{
+  "$comment": "复制为 config/local.json 后修改，用于本机/本环境覆盖默认配置。该文件已在 .gitignore 中。",
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8787,
+    "apiKey": "change-me",
+    "cors": {
+      "origins": ["http://localhost:5173", "http://localhost:3000"]
+    }
+  },
+  "queue": {
+    "maxConcurrent": 4
+  },
+  "runtimes": {
+    "python": {
+      "command": ["uv", "run", "python"]
+    }
+  }
+}

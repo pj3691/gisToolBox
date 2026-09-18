@@ -1,0 +1,234 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "optimize-model",
+  "name": "3D 模型优化（glTF / GLB → gltfpack）",
+  "version": "1.1.0",
+  "description": "调用 gltfpack 1.2 优化 glTF/GLB/OBJ 模型：顶点量化、网格压缩（meshopt）、纹理压缩（KTX2/WebP）、简化减面、动画重采样等。适配层把参数翻译成 gltfpack 命令行，并把它的输出与统计报告转成本平台的日志、产物与结构化结果。",
+  "category": "三维模型",
+  "tags": ["gltf", "glb", "gltfpack", "optimize", "3dtiles"],
+  "owner": "DataProcessing/Model",
+  "runtime": "node",
+  "entry": "main.mjs",
+  "timeoutMs": 3600000,
+  "concurrency": 2,
+  "params": {
+    "type": "object",
+    "required": ["input"],
+    "additionalProperties": false,
+    "properties": {
+      "input": {
+        "type": "string",
+        "title": "输入模型",
+        "description": "glTF (.gltf) / GLB (.glb) / OBJ (.obj) 文件路径；.gltf 引用到的贴图请放在同一目录",
+        "minLength": 1,
+        "x-widget": "filePath",
+        "x-file-extensions": [".glb", ".gltf", ".obj"]
+      },
+      "outputName": {
+        "type": "string",
+        "title": "输出文件名",
+        "description": "留空则用「原文件名-optimized.glb」；填了就以它的扩展名为准",
+        "maxLength": 200
+      },
+      "outputFormat": {
+        "type": "string",
+        "title": "输出格式",
+        "description": "GLB 是单文件二进制（推荐）；glTF 是文本 + 独立贴图，都会落到产物目录",
+        "default": "glb",
+        "enum": ["glb", "gltf"],
+        "x-enumNames": ["GLB（单文件）", "glTF（文本 + 贴图）"]
+      },
+      "verbose": {
+        "type": "boolean",
+        "title": "输出详细日志",
+        "description": "把 gltfpack 的逐项统计打印到任务日志（模型大时日志较长）",
+        "default": false
+      },
+      "compression": {
+        "type": "string",
+        "title": "网格压缩",
+        "description": "meshopt 需要加载器支持 EXT_meshopt_compression（three.js 要 setMeshoptDecoder，Babylon 5+ 直接支持）；不压缩兼容性最好",
+        "default": "none",
+        "enum": ["none", "meshopt", "meshopt-high", "meshopt-max", "meshopt-fallback"],
+        "x-enumNames": ["不压缩（兼容性最好）", "meshopt（-c）", "meshopt 高压缩（-cc，推荐）", "最高压缩（-cz，KHR_meshopt_compression）", "meshopt + 未压缩回退（-cf）"]
+      },
+      "compressionExtension": {
+        "type": "string",
+        "title": "压缩扩展版本",
+        "description": "仅在使用 meshopt / 回退模式时有效（最高压缩模式本身就用 KHR）",
+        "default": "default",
+        "enum": ["default", "ext", "khr"],
+        "x-enumNames": ["默认", "EXT_meshopt_compression", "KHR_meshopt_compression"]
+      },
+      "quantization": {
+        "type": "boolean",
+        "title": "启用顶点量化",
+        "description": "关闭（-noq）会生成体积更大但不含 KHR_mesh_quantization 的文件，兼容不支持该扩展的老引擎",
+        "default": true
+      },
+      "simplifyRatio": {
+        "type": "number",
+        "title": "减面比例",
+        "description": "目标三角面比例：1 = 不减面；0.5 = 保留约一半（同时受下面误差上限约束）",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "simplifyError": {
+        "type": "number",
+        "title": "简化误差上限",
+        "description": "相对偏差上限，默认 1%；仅在减面比例 < 1 时生效",
+        "default": 0.01,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "simplifyAggressive": {
+        "type": "boolean",
+        "title": "激进简化（-sa）",
+        "description": "不保证质量地尽量逼近目标比例",
+        "default": false
+      },
+      "simplifyPermissive": {
+        "type": "boolean",
+        "title": "跨属性边界简化（-sp）",
+        "description": "允许在属性不连续处简化，压缩率更高但可能改变硬边/UV 接缝",
+        "default": false
+      },
+      "simplifyLockBorder": {
+        "type": "boolean",
+        "title": "锁定边界顶点（-slb）",
+        "description": "避免相邻网格间出现裂缝（拼接的瓦片、分块模型建议开启）",
+        "default": false
+      },
+      "textureFormat": {
+        "type": "string",
+        "title": "纹理压缩",
+        "description": "KTX2 需要 KHR_texture_basisu（WebGL1 建议同时勾选「纹理转 2 的幂」），WebP 需要 EXT_texture_webp",
+        "default": "keep",
+        "enum": ["keep", "ktx2", "ktx2-uastc", "webp"],
+        "x-enumNames": ["保持原样", "KTX2 / ETC1S（-tc，体积小）", "KTX2 / UASTC（-tu，画质高体积大）", "WebP（-tw）"]
+      },
+      "textureClasses": {
+        "type": "array",
+        "title": "仅对指定纹理类型生效",
+        "description": "留空 = 全部纹理；选择后上面的纹理设置只作用于这些类别（对应 gltfpack 的 -tc C / -tq C N 语法）",
+        "items": { "type": "string", "enum": ["color", "normal", "attrib"] },
+        "uniqueItems": true,
+        "x-widget": "list"
+      },
+      "textureQuality": {
+        "type": "integer",
+        "title": "纹理质量",
+        "description": "1~10，越大画质越好、体积越大",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 10
+      },
+      "textureScale": {
+        "type": "number",
+        "title": "纹理缩放比例",
+        "description": "1 = 不缩放；0.5 = 边长减半（面积变 1/4）",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "textureLimit": {
+        "type": "integer",
+        "title": "纹理最大边长",
+        "description": "0 = 不限制；例如 2048 表示超过就下采样",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 16384,
+        "x-unit": "像素"
+      },
+      "texturePowerOfTwo": {
+        "type": "boolean",
+        "title": "纹理转 2 的幂（-tp）",
+        "description": "满足 WebGL1 对 2 的幂尺寸的要求，会做适度缩放",
+        "default": false
+      },
+      "textureFlipY": {
+        "type": "boolean",
+        "title": "纹理上下翻转（-tfy）",
+        "description": "BasisU 压缩时沿 Y 轴翻转纹理",
+        "default": false
+      },
+      "textureKeepPaths": {
+        "type": "boolean",
+        "title": "保留原始纹理路径（-tr）",
+        "description": "不复制/内嵌贴图，只在 glTF 里引用原路径（输出 .gltf 时常用）",
+        "default": false
+      },
+      "textureThreads": {
+        "type": "integer",
+        "title": "纹理压缩线程数",
+        "description": "0 = 交给 gltfpack 自行决定",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 64
+      },
+      "positionBits": { "type": "integer", "title": "顶点位置量化位数", "default": 14, "minimum": 1, "maximum": 16, "x-unit": "bit" },
+      "texcoordBits": { "type": "integer", "title": "UV 量化位数", "default": 12, "minimum": 1, "maximum": 16, "x-unit": "bit" },
+      "normalBits": { "type": "integer", "title": "法线 / 切线量化位数", "default": 8, "minimum": 1, "maximum": 16, "x-unit": "bit" },
+      "colorBits": { "type": "integer", "title": "顶点色量化位数", "default": 8, "minimum": 1, "maximum": 16, "x-unit": "bit" },
+      "positionFormat": {
+        "type": "string",
+        "title": "顶点位置存储方式",
+        "description": "归一化 / 浮点会生成更大的位置数据，但不插入反量化节点（需要节点变换可控时用浮点）",
+        "default": "integer",
+        "enum": ["integer", "normalized", "float"],
+        "x-enumNames": ["整数（默认，最小）", "归一化（-vpn）", "浮点（-vpf，最大但无量化节点）"]
+      },
+      "texcoordFloat": {
+        "type": "boolean",
+        "title": "UV 用浮点（-vtf）",
+        "description": "保留超出 0~1 范围的 UV（重复贴图），代价是体积变大",
+        "default": false
+      },
+      "normalFloat": { "type": "boolean", "title": "法线用浮点（-vnf）", "default": false },
+      "interleaved": { "type": "boolean", "title": "顶点属性交错存储（-vi）", "description": "会降低渲染时的缓存友好度，一般不用开", "default": false },
+      "generateTangents": { "type": "boolean", "title": "生成切线（-gt）", "description": "需要法线贴图但源数据缺切线时开启", "default": false },
+      "keepAttributes": { "type": "boolean", "title": "保留未使用的顶点属性（-kv）", "default": false },
+      "translationBits": { "type": "integer", "title": "动画位移量化位数", "default": 16, "minimum": 1, "maximum": 24, "x-unit": "bit" },
+      "rotationBits": { "type": "integer", "title": "动画旋转量化位数", "default": 12, "minimum": 4, "maximum": 16, "x-unit": "bit" },
+      "scaleBits": { "type": "integer", "title": "动画缩放量化位数", "default": 16, "minimum": 1, "maximum": 24, "x-unit": "bit" },
+      "animationRate": { "type": "integer", "title": "动画重采样频率", "description": "0 = 不重采样（保留原始关键帧）", "default": 30, "minimum": 0, "maximum": 120, "x-unit": "Hz" },
+      "keepConstantTracks": { "type": "boolean", "title": "保留常量动画轨道（-ac）", "default": false },
+      "keepNamedNodes": { "type": "boolean", "title": "保留命名节点（-kn）", "description": "让外部代码仍能按名字找到节点（需要在运行时按名字控制对象时开启）", "default": false },
+      "keepMaterials": { "type": "boolean", "title": "保留命名材质（-km）", "description": "不合并同名材质，保留材质名", "default": false },
+      "keepExtras": { "type": "boolean", "title": "保留 extras 数据（-ke）", "description": "保留源文件里材质/节点/图元/场景的 extras", "default": false },
+      "mergeInstances": { "type": "boolean", "title": "合并同网格实例（-mm）", "description": "把引用同一网格的多个节点尽量合并", "default": false },
+      "gpuInstancing": { "type": "boolean", "title": "使用 GPU 实例化（-mi）", "description": "输出 EXT_mesh_gpu_instancing，大量重复构件体积下降明显", "default": false },
+      "saveReport": {
+        "type": "boolean",
+        "title": "生成统计报告",
+        "description": "输出 gltfpack-report.json（节点/网格/材质/纹理/三角面/字节数）并解析进任务结果，方便核对优化效果",
+        "default": true
+      }
+    }
+  },
+  "ui": {
+    "order": [
+      "input", "outputName", "outputFormat", "verbose",
+      "compression", "compressionExtension", "quantization",
+      "simplifyRatio", "simplifyError", "simplifyAggressive", "simplifyPermissive", "simplifyLockBorder",
+      "textureFormat", "textureClasses", "textureQuality", "textureScale", "textureLimit", "texturePowerOfTwo", "textureFlipY", "textureKeepPaths", "textureThreads",
+      "positionBits", "texcoordBits", "normalBits", "colorBits", "positionFormat", "texcoordFloat", "normalFloat", "interleaved", "generateTangents", "keepAttributes",
+      "translationBits", "rotationBits", "scaleBits", "animationRate", "keepConstantTracks",
+      "keepNamedNodes", "keepMaterials", "keepExtras", "mergeInstances", "gpuInstancing",
+      "saveReport"
+    ],
+    "groups": [
+      { "title": "输入 / 输出", "fields": ["input", "outputName", "outputFormat", "verbose"] },
+      { "title": "压缩与量化", "description": "体积优先：meshopt 压缩 + 顶点量化", "fields": ["compression", "compressionExtension", "quantization"] },
+      { "title": "几何简化", "description": "减面：按比例 + 误差上限", "fields": ["simplifyRatio", "simplifyError", "simplifyAggressive", "simplifyPermissive", "simplifyLockBorder"] },
+      { "title": "纹理压缩", "description": "KTX2 / WebP，可按纹理类别分别设置", "fields": ["textureFormat", "textureClasses", "textureQuality", "textureScale", "textureLimit", "texturePowerOfTwo", "textureFlipY", "textureKeepPaths", "textureThreads"] },
+      { "title": "顶点精度", "description": "位数越小体积越小；关闭量化时本组不生效", "fields": ["positionBits", "texcoordBits", "normalBits", "colorBits", "positionFormat", "texcoordFloat", "normalFloat", "interleaved", "generateTangents", "keepAttributes"] },
+      { "title": "动画", "fields": ["translationBits", "rotationBits", "scaleBits", "animationRate", "keepConstantTracks"] },
+      { "title": "场景结构保留", "description": "需要在运行时按名字/材质操作，或保留下游自定义数据时用", "fields": ["keepNamedNodes", "keepMaterials", "keepExtras", "mergeInstances", "gpuInstancing"] },
+      { "title": "输出报告", "fields": ["saveReport"] }
+    ],
+    "widgets": { "textureClasses": "list" }
+  },
+  "output": { "resultFile": "result.json", "collectArtifacts": true, "maxArtifacts": 50 }
+}

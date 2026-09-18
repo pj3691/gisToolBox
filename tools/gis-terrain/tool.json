@@ -1,0 +1,125 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "gis-terrain",
+  "name": "地形切片：DEM → Cesium quantized-mesh",
+  "version": "1.0.0",
+  "description": "把 DEM 高程栅格切成 Cesium 原生 quantized-mesh（.terrain）地形瓦片，并生成 layer.json。y 轴为 TMS 约定（自南向北），坐标系固定 EPSG:4326。自动处理 nodata 空洞预填充。",
+  "category": "地形 / 影像切片",
+  "tags": ["terrain", "cesium", "dem", "gdal", "3dtiles"],
+  "owner": "DataProcessing/Terrain",
+  "runtime": "exe",
+  "entry": "gis-terrain.exe",
+  "env": {
+    "DTOOL_PROTOCOL": "jsonl",
+    "PROJ_DATA": "{toolsDir}/_shared/gdal/proj_data",
+    "GDAL_DATA": "{toolsDir}/_shared/gdal/gdal_data"
+  },
+  "pathPrepend": ["{toolsDir}/_shared/gdal"],
+  "encoding": "utf8",
+  "timeoutMs": 7200000,
+  "concurrency": 1,
+  "passParamsArgs": false,
+  "args": [
+    "-i", "{params.input}",
+    "-o", "{outputDir}/terrain",
+    ["--min-level", "{params.minLevel}"],
+    ["--max-level", "{params.maxLevel}"],
+    ["--tile-size", "{params.tileSize}"],
+    ["--nodata", "{params.nodata}"],
+    ["--resampling", "{params.resampling}"],
+    ["--fill-distance", "{params.fillDistance}"],
+    ["--no-fill", "{params.noFill}"],
+    ["--resume", "{params.resume}"],
+    ["--threads", "{params.threads}"]
+  ],
+  "params": {
+    "type": "object",
+    "required": ["input"],
+    "additionalProperties": false,
+    "properties": {
+      "input": {
+        "type": "string",
+        "title": "输入 DEM",
+        "description": "单波段高程栅格（GeoTIFF 等 GDAL 支持格式），取第一波段作为高程",
+        "minLength": 1,
+        "x-widget": "filePath",
+        "x-file-extensions": [".tif", ".tiff", ".img", ".vrt", ".asc", ".dem", ".hgt", ".bil", ".jp2", ".nc", ".grd", ".xyz"]
+      },
+      "minLevel": {
+        "type": "integer",
+        "title": "最小层级",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 22
+      },
+      "maxLevel": {
+        "type": "integer",
+        "title": "最大层级",
+        "description": "留空则按源分辨率自动推算（更快、体积更小；手动指定更大层级不会增加真实细节）",
+        "minimum": 0,
+        "maximum": 22
+      },
+      "tileSize": {
+        "type": "integer",
+        "title": "瓦片网格边长",
+        "description": "含边界重叠顶点，默认 65",
+        "default": 65,
+        "minimum": 5,
+        "maximum": 256,
+        "x-unit": "顶点"
+      },
+      "nodata": {
+        "type": "number",
+        "title": "nodata 值",
+        "description": "覆盖源文件的 nodata 标记。源数据没有 nodata 标记但存在空洞哨兵值时，在这里指定"
+      },
+      "resampling": {
+        "type": "string",
+        "title": "重采样算法",
+        "default": "average",
+        "enum": ["nearest", "bilinear", "cubic", "cubicspline", "average", "mode", "min", "max", "med", "q1", "q3"],
+        "x-enumNames": ["最近邻", "双线性", "三次卷积", "三次样条", "平均值", "众数", "最小值", "最大值", "中值", "第一四分位", "第三四分位"]
+      },
+      "fillDistance": {
+        "type": "integer",
+        "title": "空洞填充半径",
+        "description": "nodata 预填充搜索半径；空洞大填不满时调大",
+        "default": 100,
+        "minimum": 1,
+        "x-unit": "像素"
+      },
+      "noFill": {
+        "type": "boolean",
+        "title": "跳过空洞预填充",
+        "description": "关闭后回退为逐瓦片独立填充，空洞跨瓦片处可能出现接缝",
+        "default": false
+      },
+      "resume": {
+        "type": "boolean",
+        "title": "断点续切",
+        "description": "跳过输出目录中已存在的瓦片（需要同一个输出目录才能续切）",
+        "default": false
+      },
+      "threads": {
+        "type": "integer",
+        "title": "并行线程数",
+        "description": "留空 = CPU 核数",
+        "minimum": 1,
+        "maximum": 128
+      }
+    }
+  },
+  "ui": {
+    "order": ["input", "minLevel", "maxLevel", "tileSize", "resampling", "nodata", "fillDistance", "noFill", "resume", "threads"],
+    "groups": [
+      { "title": "输入 / 输出", "fields": ["input"] },
+      { "title": "层级与精度", "fields": ["minLevel", "maxLevel", "tileSize", "resampling"] },
+      { "title": "空洞处理", "fields": ["nodata", "fillDistance", "noFill"] },
+      { "title": "执行", "fields": ["resume", "threads"] }
+    ]
+  },
+  "output": {
+    "resultFile": null,
+    "collectArtifacts": false
+  }
+}

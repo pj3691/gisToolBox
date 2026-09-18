@@ -1,0 +1,17 @@
+node_modules/
+dist/
+data/
+config/local.json
+.env
+*.log
+.DS_Store
+__pycache__/
+.venv/
+uv.lock
+.idea/
+.vscode/
+
+# 工具二进制与共享运行时：由 scripts/sync-tools.ps1 从 DataProcessing 同步过来，不入库
+tools/_shared/gdal/
+tools/*/*.exe
+tools/*/*.dll

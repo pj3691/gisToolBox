@@ -1,0 +1,57 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "demo-js-report",
+  "name": "示例：报表生成（Node）",
+  "version": "1.0.0",
+  "description": "演示 Node 工具如何上报进度、日志、产物与结构化结果。不真正读文件，按 rows 生成一份示例报表。",
+  "category": "示例",
+  "tags": ["demo", "node", "csv"],
+  "runtime": "node",
+  "entry": "main.mjs",
+  "timeoutMs": 60000,
+  "concurrency": 2,
+  "params": {
+    "type": "object",
+    "required": ["inputPath"],
+    "additionalProperties": false,
+    "properties": {
+      "inputPath": {
+        "type": "string",
+        "title": "输入数据路径",
+        "description": "示例工具不会真的读取，只用于演示参数渲染",
+        "minLength": 1,
+        "x-widget": "filePath",
+        "x-file-extensions": [".csv", ".tsv", ".txt"]
+      },
+      "title": { "type": "string", "title": "报表标题", "default": "示例报表", "maxLength": 100 },
+      "rows": {
+        "type": "integer",
+        "title": "生成行数",
+        "default": 1000,
+        "minimum": 1,
+        "maximum": 200000,
+        "x-unit": "行"
+      },
+      "format": {
+        "type": "string",
+        "title": "输出格式",
+        "enum": ["csv", "tsv"],
+        "default": "csv",
+        "x-enumNames": ["CSV", "TSV"]
+      },
+      "includeHeader": { "type": "boolean", "title": "包含表头", "default": true }
+    }
+  },
+  "ui": {
+    "order": ["inputPath", "title", "rows", "format", "includeHeader"],
+    "groups": [
+      { "title": "数据源", "fields": ["inputPath", "title"] },
+      { "title": "输出设置", "fields": ["rows", "format", "includeHeader"] }
+    ],
+    "widgets": { "inputPath": "filePath" }
+  },
+  "output": {
+    "resultFile": "result.json",
+    "collectArtifacts": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "demo-python-clean",
+  "name": "示例：数据清洗（Python / uv）",
+  "version": "1.0.0",
+  "description": "演示 Python 工具：通过 uv run python 拉起，自动 import dtool_sdk 上报进度，产物写入 output 目录。",
+  "category": "示例",
+  "tags": ["demo", "python", "uv"],
+  "runtime": "python",
+  "entry": "main.py",
+  "timeoutMs": 300000,
+  "concurrency": 1,
+  "encoding": "utf8",
+  "params": {
+    "type": "object",
+    "required": ["source"],
+    "additionalProperties": false,
+    "properties": {
+      "source": { "type": "string", "title": "数据源", "description": "文件路径或数据源标识", "minLength": 1, "x-widget": "filePath" },
+      "rules": {
+        "type": "array",
+        "title": "清洗规则",
+        "description": "按顺序执行",
+        "items": { "type": "string", "enum": ["trim", "dedupe", "normalize"] },
+        "default": ["trim", "dedupe"],
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "outputName": { "type": "string", "title": "输出文件名", "default": "cleaned.json" },
+      "dryRun": { "type": "boolean", "title": "只预览不落盘", "default": true }
+    }
+  },
+  "ui": {
+    "order": ["source", "rules", "outputName", "dryRun"],
+    "groups": [
+      { "title": "输入", "fields": ["source"] },
+      { "title": "处理", "fields": ["rules", "outputName", "dryRun"] }
+    ]
+  },
+  "output": {
+    "resultFile": "result.json",
+    "collectArtifacts": true
+  }
+}

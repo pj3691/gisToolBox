@@ -1,0 +1,132 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://dtool-hub.local/schema/tool-manifest.schema.json",
+  "title": "DTool Hub 工具清单 (tool.json)",
+  "description": "每个数据处理工具用一份 tool.json 描述自己：怎么启动、需要哪些参数、参数长什么样。后端扫描工具目录后校验本文件，并把它转换成「参数查询接口」的返回值。",
+  "type": "object",
+  "required": ["id", "name", "runtime"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$",
+      "description": "工具唯一标识，也用于接口路径 /api/v1/tools/{id}"
+    },
+    "$schema": { "type": "string", "description": "可选的编辑器提示：指向本 schema 文件路径" },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "展示名称"
+    },
+    "version": { "type": "string", "description": "工具版本，仅用于展示与排查" },
+    "description": { "type": "string", "description": "工具说明，前端可直接展示" },
+    "category": { "type": "string", "description": "分组/分类" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "owner": { "type": "string", "description": "维护人/团队" },
+    "hidden": { "type": "boolean", "default": false, "description": "为 true 时不在列表默认返回" },
+
+    "runtime": {
+      "type": "string",
+      "description": "运行时：node / python / exe / command，也可以是 config.runtimes 中自定义的名字"
+    },
+    "entry": {
+      "type": "string",
+      "description": "入口文件/可执行文件，相对本清单所在目录（也支持绝对路径）。runtime=command 时可不填"
+    },
+    "command": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" },
+      "description": "完整命令前缀模板，填了就不再用 runtime 的默认解释器。例如 [\"uv\",\"run\",\"--with\",\"pandas\",\"python\"]"
+    },
+    "args": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string" },
+          { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+        ]
+      },
+      "description": "追加的参数模板，支持占位符 {entry} {taskDir} {outputDir} {paramsFile} {resultFile} {taskId} {toolDir} 与参数占位符 {params.字段名}（支持点号取嵌套）。数组元素是「可选参数组」：组内任一 {params.x} 未提供则整组省略，用于可选 CLI 参数，例如 [\"--max-level\", \"{params.maxLevel}\"]"
+    },
+    "passParamsArgs": {
+      "type": "boolean",
+      "default": true,
+      "description": "是否自动追加 --params <参数文件路径>；args 里已用到 {paramsFile} 时不再追加"
+    },
+    "workdir": {
+      "type": "string",
+      "description": "进程工作目录，默认=工具目录；支持 {taskDir} {outputDir} 等占位符"
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "追加的环境变量，值支持占位符"
+    },
+    "pathPrepend": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "运行时依赖目录：渲染后前置到 PATH。用于 exe 与依赖库（DLL/.so）不在同一目录的情况，例如 [\"{toolsDir}/_shared/gdal\"]"
+    },
+    "encoding": {
+      "type": "string",
+      "enum": ["utf8", "utf-8", "gbk", "gb18030", "big5", "latin1", "utf16le"],
+      "default": "utf8",
+      "description": "工具 stdout/stderr 的编码。中文 Windows 上的 exe 工具常为 gbk"
+    },
+
+    "timeoutMs": { "type": "integer", "minimum": 1000, "description": "单次任务超时，缺省用全局配置" },
+    "concurrency": { "type": "integer", "minimum": 1, "maximum": 64, "description": "该工具同时运行的最大任务数" },
+    "priority": { "type": "integer", "description": "默认优先级，数值越大越先被调度" },
+    "enabled": { "type": "boolean", "default": true, "description": "false 时仍可查询参数，但不能提交任务" },
+
+    "params": {
+      "type": "object",
+      "description": "参数声明：一份标准 JSON Schema（draft-07），后端用它做提交校验与前端表单渲染。推荐字段：title/description/default/enum/required/format。可用扩展键：x-widget x-unit x-order x-hidden x-rows x-group x-enumNames x-file-extensions（文件类参数声明可接受的后缀，如 [\".tif\",\".tiff\"]，会返回给前端做文件选择过滤并参与提交校验）"
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order": { "type": "array", "items": { "type": "string" }, "description": "字段渲染顺序" },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["title"],
+            "additionalProperties": false,
+            "properties": {
+              "title": { "type": "string" },
+              "description": { "type": "string" },
+              "fields": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "widgets": { "type": "object", "additionalProperties": { "type": "string" }, "description": "字段名 -> 控件类型" }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resultFile": {
+          "type": ["string", "null"],
+          "default": "result.json",
+          "description": "任务结束后从 <产物目录>/<该文件> 读取结构化结果；null 表示不读文件"
+        },
+        "collectArtifacts": { "type": "boolean", "default": true, "description": "结束后自动把产物目录下的文件登记为产物" },
+        "maxArtifacts": { "type": "integer", "minimum": 0, "default": 200, "description": "自动收集产物的数量上限" }
+      }
+    },
+
+    "docs": { "type": "string", "description": "说明文档路径（相对工具目录），供前端「查看说明」使用" }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["runtime"], "properties": { "runtime": { "const": "command" } } },
+      "then": { "required": ["command"] },
+      "else": { "required": ["entry"] }
+    }
+  ]
+}

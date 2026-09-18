@@ -1,0 +1,89 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "model-to-3dtiles",
+  "name": "模型切片：GLB / glTF → 3D Tiles 1.1",
+  "version": "1.0.0",
+  "description": "把单个 3D 模型按空间切成 3D Tiles 1.1 瓦片集（tileset.json + tiles/*.glb），供 Cesium 按需加载：kd 树递归切分，父节点用 meshoptimizer 简化成低模 LOD，叶子保持原始精度。模型含动画/蒙皮时会忽略并提示。",
+  "category": "三维模型",
+  "tags": ["3dtiles", "cesium", "glb", "lod", "tileset"],
+  "owner": "gisToolBox",
+  "runtime": "node",
+  "entry": "main.mjs",
+  "timeoutMs": 3600000,
+  "concurrency": 1,
+  "params": {
+    "type": "object",
+    "required": ["input"],
+    "additionalProperties": false,
+    "properties": {
+      "input": {
+        "type": "string",
+        "title": "输入模型",
+        "description": "GLB / glTF 文件路径。建议先用 optimize-model（gltfpack）压缩纹理与量化，再切片",
+        "minLength": 1,
+        "x-widget": "filePath",
+        "x-file-extensions": [".glb", ".gltf"]
+      },
+      "maxTrianglesPerTile": {
+        "type": "integer",
+        "title": "单瓦片三角形上限",
+        "description": "叶子瓦片超过这个数量就继续切分；值越大瓦片越少、单块越重",
+        "default": 50000,
+        "minimum": 100,
+        "maximum": 5000000,
+        "x-unit": "面"
+      },
+      "maxDepth": {
+        "type": "integer",
+        "title": "最大切分深度",
+        "description": "限制树深度（防止超大模型切出成千上万个瓦片）；0 表示不切分",
+        "default": 8,
+        "minimum": 0,
+        "maximum": 24
+      },
+      "geometricErrorFactor": {
+        "type": "number",
+        "title": "几何误差系数",
+        "description": "父瓦片的 geometricError = 包围盒对角线 × 本系数。调大＝更早切到子瓦片（更清晰但请求更多）",
+        "default": 0.25,
+        "minimum": 0.001,
+        "maximum": 10
+      },
+      "simplifyParents": {
+        "type": "boolean",
+        "title": "父节点生成低模 LOD",
+        "description": "开启时父瓦片内容是简化后的低模（真正的 LOD）；关闭时父瓦片直接用原始几何（体积大）",
+        "default": true
+      },
+      "simplifyError": {
+        "type": "number",
+        "title": "简化误差上限",
+        "description": "简化时的相对误差上限（占包围球半径的比例），越大越省面数但越失真",
+        "default": 0.01,
+        "minimum": 0.0001,
+        "maximum": 1
+      },
+      "upAxis": {
+        "type": "string",
+        "title": "坐标轴处理",
+        "description": "3D Tiles 1.1 要求 glTF 内容为 Z-up，glTF 标准是 Y-up，所以默认做一次 Y-up→Z-up 旋转；若你的模型本来就是 Z-up（例如从 3D Tiles 反导出的），选「保持原样」",
+        "default": "yUpToZUp",
+        "enum": ["yUpToZUp", "keep"],
+        "x-enumNames": ["Y-up → Z-up（默认，符合 3D Tiles 1.1）", "保持原样（模型已是 Z-up）"]
+      }
+    }
+  },
+  "ui": {
+    "order": ["input", "maxTrianglesPerTile", "maxDepth", "geometricErrorFactor", "simplifyParents", "simplifyError", "upAxis"],
+    "groups": [
+      { "title": "输入", "fields": ["input"] },
+      { "title": "切分", "description": "控制瓦片数量与粒度", "fields": ["maxTrianglesPerTile", "maxDepth"] },
+      { "title": "LOD", "description": "父节点低模与误差", "fields": ["simplifyParents", "simplifyError", "geometricErrorFactor"] },
+      { "title": "坐标系", "fields": ["upAxis"] }
+    ]
+  },
+  "output": {
+    "resultFile": "result.json",
+    "collectArtifacts": false
+  }
+}

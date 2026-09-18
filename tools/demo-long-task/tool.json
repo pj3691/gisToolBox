@@ -1,0 +1,35 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "demo-long-task",
+  "name": "示例：长任务（用于测试进度/取消/超时）",
+  "version": "1.0.0",
+  "description": "按秒数持续上报进度，可用来验证 SSE 实时推送、取消、超时、失败与重试逻辑。",
+  "category": "示例",
+  "tags": ["demo", "test"],
+  "runtime": "node",
+  "entry": "main.mjs",
+  "timeoutMs": 600000,
+  "concurrency": 3,
+  "params": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "seconds": { "type": "number", "title": "持续时间（秒）", "default": 20, "minimum": 1, "maximum": 3600, "x-unit": "秒" },
+      "steps": { "type": "integer", "title": "进度步数", "default": 20, "minimum": 1, "maximum": 1000 },
+      "label": { "type": "string", "title": "任务标签", "default": "长任务示例" },
+      "failAtStep": {
+        "type": ["integer", "null"],
+        "title": "在第几步失败",
+        "description": "填了就在该步上报错误并以非 0 退出，用于验证失败分支",
+        "default": null
+      }
+    }
+  },
+  "ui": {
+    "order": ["label", "seconds", "steps", "failAtStep"],
+    "groups": [
+      { "title": "基本", "fields": ["label", "seconds", "steps"] },
+      { "title": "故障注入（仅测试用）", "fields": ["failAtStep"] }
+    ]
+  }
+}

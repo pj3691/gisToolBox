@@ -1,0 +1,77 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "terrain-info",
+  "name": "地形瓦片校验 / 导出（terrain-info）",
+  "version": "1.0.0",
+  "description": "解码并校验 .terrain 瓦片：头部信息、顶点/三角形统计、索引完整性与网格覆盖校验；可选按经纬度插值高程、或把瓦片导出为地理配准 GeoTIFF（类 ctb-export）。校验不通过会以退出码 2 结束并上报 TILE_INVALID。",
+  "category": "地形 / 影像切片",
+  "tags": ["terrain", "verify", "quantized-mesh", "export"],
+  "owner": "DataProcessing/Terrain",
+  "runtime": "exe",
+  "entry": "terrain-info.exe",
+  "env": {
+    "DTOOL_PROTOCOL": "jsonl",
+    "PROJ_DATA": "{toolsDir}/_shared/gdal/proj_data",
+    "GDAL_DATA": "{toolsDir}/_shared/gdal/gdal_data"
+  },
+  "pathPrepend": ["{toolsDir}/_shared/gdal"],
+  "encoding": "utf8",
+  "timeoutMs": 300000,
+  "concurrency": 4,
+  "passParamsArgs": false,
+  "args": [
+    "-i", "{params.tile}",
+    ["-z", "{params.z}"],
+    ["-x", "{params.x}"],
+    ["-y", "{params.y}"],
+    ["--probe-lon", "{params.probeLon}"],
+    ["--probe-lat", "{params.probeLat}"],
+    ["--export", "{outputDir}/tile.tif", "{params.exportTif}"]
+  ],
+  "params": {
+    "type": "object",
+    "required": ["tile"],
+    "additionalProperties": false,
+    "dependencies": {
+      "z": ["x", "y"],
+      "x": ["z", "y"],
+      "y": ["z", "x"],
+      "probeLon": ["probeLat"],
+      "probeLat": ["probeLon"]
+    },
+    "properties": {
+      "tile": {
+        "type": "string",
+        "title": "瓦片文件（.terrain）",
+        "minLength": 1,
+        "x-widget": "filePath",
+        "x-file-extensions": [".terrain"]
+      },
+      "z": { "type": "integer", "title": "层级 z", "minimum": 0, "maximum": 22, "description": "TMS 瓦片坐标，需与 x/y 同时填写" },
+      "x": { "type": "integer", "title": "列 x", "minimum": 0 },
+      "y": { "type": "integer", "title": "行 y（TMS，自南）", "minimum": 0 },
+      "probeLon": { "type": "number", "title": "探测经度", "minimum": -180, "maximum": 180, "description": "与探测纬度一起填写，可输出该点插值高程" },
+      "probeLat": { "type": "number", "title": "探测纬度", "minimum": -90, "maximum": 90 },
+      "exportTif": {
+        "type": "boolean",
+        "title": "导出为 GeoTIFF",
+        "description": "把瓦片解码为地理配准的 GeoTIFF（需要 z/x/y 坐标），产物可在 GIS 软件里质检",
+        "default": false
+      }
+    }
+  },
+  "ui": {
+    "order": ["tile", "z", "x", "y", "probeLon", "probeLat", "exportTif"],
+    "groups": [
+      { "title": "输入", "fields": ["tile"] },
+      { "title": "瓦片坐标（TMS，z/x/y 必须同时填）", "fields": ["z", "x", "y"] },
+      { "title": "高程探测", "fields": ["probeLon", "probeLat"] },
+      { "title": "导出", "fields": ["exportTif"] }
+    ]
+  },
+  "output": {
+    "resultFile": null,
+    "collectArtifacts": true,
+    "maxArtifacts": 20
+  }
+}

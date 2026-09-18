@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://dtool-hub.local/schema/tool-protocol.schema.json",
+  "title": "DTool Hub 运行时通信协议（工具 -> 后端）",
+  "description": "工具把「进度/日志/结果/产物」以 JSON Lines 的形式写到 stdout，每行一个 JSON 对象，必须带 type 字段。后端逐行解析：能解析成协议消息的按协议处理，解析失败的按普通日志处理。也可以用 '#dtool: ' 前缀显式标记协议行。",
+  "oneOf": [
+    {
+      "title": "progress 进度",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": true,
+      "properties": {
+        "type": { "const": "progress" },
+        "percent": { "type": "number", "minimum": 0, "maximum": 100, "description": "0-100 的百分比" },
+        "current": { "type": "number", "description": "当前进度值，与 total 搭配时可省略 percent" },
+        "total": { "type": "number", "description": "总量，>0" },
+        "stage": { "type": "string", "description": "阶段名，如 解析/清洗/导出" },
+        "message": { "type": "string", "description": "给用户看的一句话" }
+      },
+      "anyOf": [{ "required": ["percent"] }, { "required": ["current"] }, { "required": ["stage"] }]
+    },
+    {
+      "title": "log 日志",
+      "type": "object",
+      "required": ["type", "message"],
+      "additionalProperties": true,
+      "properties": {
+        "type": { "const": "log" },
+        "level": { "enum": ["debug", "info", "warn", "error"] },
+        "message": { "type": "string" }
+      }
+    },
+    {
+      "title": "result 结构化结果",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": true,
+      "properties": {
+        "type": { "const": "result" },
+        "data": { "description": "任意 JSON，任务成功后原样返回给前端" }
+      }
+    },
+    {
+      "title": "artifact 产物",
+      "type": "object",
+      "required": ["type", "path"],
+      "additionalProperties": true,
+      "properties": {
+        "type": { "const": "artifact" },
+        "path": { "type": "string", "description": "文件路径，相对产物目录或任务目录，也允许任务目录内的绝对路径" },
+        "name": { "type": "string", "description": "展示名，缺省用文件名" },
+        "mime": { "type": "string" },
+        "size": { "type": "number" }
+      }
+    },
+    {
+      "title": "error 工具主动上报的错误",
+      "type": "object",
+      "required": ["type", "message"],
+      "additionalProperties": true,
+      "properties": {
+        "type": { "const": "error" },
+        "code": { "type": "string", "description": "业务错误码，缺省 TOOL_ERROR" },
+        "message": { "type": "string" },
+        "detail": { "type": "string" }
+      }
+    },
+    {
+      "title": "done 完成（可选）",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": true,
+      "properties": { "type": { "const": "done" } }
+    }
+  ]
+}

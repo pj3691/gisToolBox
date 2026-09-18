@@ -1,0 +1,85 @@
+{
+  "$schema": "../../schema/tool-manifest.schema.json",
+  "id": "demo-param-showcase",
+  "name": "示例：参数能力展示",
+  "version": "1.0.0",
+  "description": "把所有参数类型、默认值、枚举、嵌套对象与 UI 扩展都演示一遍；提交后把校验过的参数原样返回，方便核对「参数查询接口」的渲染效果。",
+  "category": "示例",
+  "tags": ["demo", "schema"],
+  "runtime": "node",
+  "entry": "main.mjs",
+  "concurrency": 4,
+  "params": {
+    "type": "object",
+    "required": ["name", "scene"],
+    "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string", "title": "任务名称", "minLength": 2, "maxLength": 50, "description": "必填，2-50 个字符" },
+      "scene": {
+        "type": "string",
+        "title": "业务场景",
+        "enum": ["vector", "raster", "table"],
+        "x-enumNames": ["矢量", "栅格", "表格"],
+        "description": "必填的单选"
+      },
+      "algorithm": {
+        "type": "string",
+        "title": "算法",
+        "enum": ["buffer", "clip", "dissolve", "simplify"],
+        "default": "buffer"
+      },
+      "epsg": { "type": "integer", "title": "坐标系", "enum": [4326, 3857, 4490], "default": 4326 },
+      "tolerance": { "type": "number", "title": "容差", "minimum": 0, "maximum": 100, "default": 0.5, "x-unit": "米" },
+      "weight": { "type": "number", "title": "权重", "minimum": 0, "maximum": 1, "default": 0.5 },
+      "startDate": { "type": "string", "title": "开始日期", "format": "date" },
+      "bbox": {
+        "type": "array",
+        "title": "范围框",
+        "description": "minX, minY, maxX, maxY",
+        "items": { "type": "number" },
+        "minItems": 4,
+        "maxItems": 4,
+        "x-widget": "bbox"
+      },
+      "layers": {
+        "type": "array",
+        "title": "图层列表",
+        "items": { "type": "string", "minLength": 1 },
+        "minItems": 1,
+        "default": ["default"],
+        "x-widget": "list"
+      },
+      "tags": {
+        "type": "array",
+        "title": "标签（可多选）",
+        "items": { "type": "string", "enum": ["urgent", "review", "archive"] },
+        "uniqueItems": true
+      },
+      "advanced": {
+        "type": "object",
+        "title": "高级选项",
+        "additionalProperties": false,
+        "properties": {
+          "retry": { "type": "integer", "title": "重试次数", "minimum": 0, "maximum": 10, "default": 0 },
+          "notify": { "type": "boolean", "title": "完成后通知", "default": false },
+          "note": { "type": "string", "title": "备注", "maxLength": 500, "x-rows": 4 }
+        }
+      },
+      "dryRun": { "type": "boolean", "title": "只校验不执行", "default": true },
+      "internalFlag": { "type": "string", "title": "内部字段", "x-hidden": true, "default": "hidden" }
+    }
+  },
+  "ui": {
+    "order": ["name", "scene", "algorithm", "epsg", "tolerance", "weight", "startDate", "bbox", "layers", "tags", "advanced", "dryRun", "internalFlag"],
+    "groups": [
+      { "title": "基础信息", "fields": ["name", "scene", "algorithm", "epsg"] },
+      { "title": "空间参数", "fields": ["tolerance", "weight", "startDate", "bbox", "layers", "tags"] },
+      { "title": "其它", "fields": ["advanced", "dryRun", "internalFlag"] }
+    ],
+    "widgets": { "bbox": "bbox", "advanced": "fieldset" }
+  },
+  "output": {
+    "resultFile": "result.json",
+    "collectArtifacts": false
+  }
+}

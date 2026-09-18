@@ -1,0 +1,65 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8787,
+    "bodyLimit": 4194304,
+    "apiKey": null,
+    "cors": {
+      "enabled": true,
+      "origins": ["*"]
+    }
+  },
+  "paths": {
+    "toolsDir": "./tools",
+    "dataDir": "./data",
+    "schemaDir": "./schema"
+  },
+  "queue": {
+    "maxConcurrent": 4,
+    "defaultToolConcurrency": 2
+  },
+  "task": {
+    "defaultTimeoutMs": 1800000,
+    "maxTimeoutMs": 86400000,
+    "maxParamsBytes": 1048576,
+    "maxLogFileBytes": 20971520,
+    "logTailDefault": 200,
+    "logTailMax": 2000,
+    "progressHistoryLimit": 500
+  },
+  "publish": {
+    "enabled": true,
+    "defaultTtlSeconds": null,
+    "requireApiKey": false,
+    "statFileLimit": 50000
+  },
+  "runtimes": {
+    "python": {
+      "command": ["uv", "run", "python"],
+      "argsPrefix": ["-u"],
+      "env": {}
+    },
+    "node": {
+      "command": ["node"],
+      "argsPrefix": [],
+      "env": {}
+    },
+    "exe": {
+      "command": [],
+      "argsPrefix": [],
+      "env": {}
+    },
+    "command": {
+      "command": [],
+      "argsPrefix": [],
+      "env": {}
+    }
+  },
+  "logging": {
+    "level": "info"
+  },
+  "registry": {
+    "watch": true,
+    "reloadDebounceMs": 300
+  }
+}
