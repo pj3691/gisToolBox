@@ -1,6 +1,6 @@
 # 接入 DataProcessing 里的 GIS 工具
 
-本文记录把 `D:\1-WorkFile\program\1-demo\DataProcessing` 下的工具接进平台时**做了什么改动**，
+本文记录把 `D:\1-WorkFile\program\1-demo\gisToolBox\DataProcessing` 下的工具接进平台时**做了什么改动**，
 便于后续维护与重新编译。
 
 ## 1. 接进来的工具
@@ -101,7 +101,7 @@ tools/
 
 ```powershell
 # ① 编译工具（需要 MSYS2 UCRT64 + CMake）
-cd D:\1-WorkFile\program\1-demo\DataProcessing\Terrain
+cd D:\1-WorkFile\program\1-demo\gisToolBox\DataProcessing\Terrain
 .\test\run-tests.ps1        # 改 C++ 后先跑原有 25 项回归
 .\Build.ps1
 .\Publish.ps1               # 刷新 release/（exe + DLL + proj_data/gdal_data）

@@ -16,8 +16,8 @@
   .\scripts\sync-tools.ps1 -SkipRuntime    # 只更新 exe（改了 C++ 代码、运行时没变时用）
 #>
 param(
-    # DataProcessing 项目目录
-    [string]$DataProcessing = (Join-Path (Split-Path $PSScriptRoot -Parent) '..\DataProcessing'),
+    # DataProcessing 项目目录（已移入本平台根目录下）
+    [string]$DataProcessing = (Join-Path (Split-Path $PSScriptRoot -Parent) 'DataProcessing'),
     # 跳过 GDAL 运行时（300MB）的同步
     [switch]$SkipRuntime
 )

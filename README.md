@@ -89,6 +89,10 @@ tools/             工具目录：一个工具一个子目录，目录里必须�
   model-to-3dtiles/    GIS：模型 → 3D Tiles 1.1 瓦片集（自研切片器：kd 切分 + LOD 简化）
   _shared/gdal/        上面三个 GIS 工具共享的 GDAL 运行时（DLL + proj_data + gdal_data）
   _templates/exe-tool/ exe 接入模板（把 tool.json.template 改名即生效）
+DataProcessing/    工具源码库（原先与平台同级，现移入平台根目录；源码入库，构建与测试产物不入库）
+  Terrain/          C++：gis-terrain / gis-imagery / terrain-info（CMake + MSYS2 UCRT64）
+  Model/            gltfpack 与其封装脚本
+  RefSourceCode/    第三方参考源码（cesium-terrain-builder，自带 .git）
 scripts/sync-tools.ps1 从 DataProcessing 同步工具产物到 tools/（npm run tools:sync）
 data/              运行数据（gitignore）：tasks/<taskId>/ 与 dtool.db
 test/smoke.mjs     端到端测试
