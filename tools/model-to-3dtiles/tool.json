@@ -55,11 +55,56 @@
         "description": "开启时父瓦片内容是简化后的低模（真正的 LOD）；关闭时父瓦片直接用原始几何（体积大）",
         "default": true
       },
+      "rootContent": {
+        "type": "string",
+        "title": "根节点内容策略",
+        "description": "首屏加载策略。coarse=根节点只放一张单色低模预览（几十~几百 KB，首屏秒出，随后被带贴图的子瓦片替换）；none=根节点不放内容，客户端直接按子瓦片包围盒并行/剔除加载（看局部就不必先下全局）；budget=根节点与普通瓦片同预算（带贴图，但首屏最大）",
+        "default": "coarse",
+        "enum": ["coarse", "none", "budget"],
+        "x-enumNames": ["coarse：低模预览（推荐）", "none：无内容，直接加载子瓦片", "budget：同普通瓦片预算"]
+      },
+      "rootTriangles": {
+        "type": "integer",
+        "title": "预览面数上限",
+        "description": "rootContent=coarse 时根节点预览的目标面数。注意：模型碎片化严重时（大量互不相连的小构件）会有拓扑下限，压不到这个值",
+        "default": 5000,
+        "minimum": 4,
+        "maximum": 1000000,
+        "x-unit": "面"
+      },
+      "shareTextures": {
+        "type": "boolean",
+        "title": "共享贴图（推荐）",
+        "description": "把贴图写到输出目录的 textures/ 下、瓦片用相对路径引用，同一张贴图只存一份。关闭则每张瓦片内嵌一份用到的贴图（实测某模型会让输出从 50 MB 涨到 322 MB）",
+        "default": true
+      },
+      "compressTiles": {
+        "type": "boolean",
+        "title": "压缩瓦片几何（推荐）",
+        "description": "对瓦片做量化 + EXT_meshopt_compression 压缩（实测几何 157 MB → 46 MB）。加载端需支持 EXT_meshopt_compression 与 KHR_mesh_quantization（CesiumJS 支持）",
+        "default": true
+      },
+      "compressLevel": {
+        "type": "string",
+        "title": "压缩级别",
+        "description": "high 压得更小、编码更慢；medium 更快",
+        "default": "high",
+        "enum": ["high", "medium"],
+        "x-enumNames": ["high（更小，推荐）", "medium（更快）"]
+      },
+      "weldTolerance": {
+        "type": "number",
+        "title": "位置焊接容差",
+        "description": "简化前按位置合并顶点的容差（占模型对角线比例）。BIM/倾斜摄影模型常把同一位置的顶点按法线/UV 拆开（实测某模型 83%），不焊接的话简化器会卡住、LOD 完全失效。默认 1e-5（100 米模型约 1 毫米）",
+        "default": 0.00001,
+        "minimum": 0,
+        "maximum": 0.01
+      },
       "simplifyError": {
         "type": "number",
         "title": "简化误差上限",
-        "description": "简化时的相对误差上限（占包围球半径的比例），越大越省面数但越失真",
-        "default": 0.01,
+        "description": "简化时的相对误差上限（占模型范围的比例）。默认 1 = 不设上限、只按目标面数简化（推荐：父瓦片只在大屏误差下显示，质量由 tileset 的 geometricError 控制）；调小（如 0.01 = 1%）更保守，但遇到接缝多/起伏强的网格可能达不到目标面数、LOD 明显变弱",
+        "default": 1,
         "minimum": 0.0001,
         "maximum": 1
       },
@@ -74,12 +119,14 @@
     }
   },
   "ui": {
-    "order": ["input", "maxTrianglesPerTile", "maxDepth", "geometricErrorFactor", "simplifyParents", "simplifyError", "upAxis"],
+    "order": ["input", "maxTrianglesPerTile", "maxDepth", "geometricErrorFactor", "simplifyParents", "simplifyError", "weldTolerance", "upAxis", "shareTextures", "compressTiles", "compressLevel"],
     "groups": [
       { "title": "输入", "fields": ["input"] },
       { "title": "切分", "description": "控制瓦片数量与粒度", "fields": ["maxTrianglesPerTile", "maxDepth"] },
-      { "title": "LOD", "description": "父节点低模与误差", "fields": ["simplifyParents", "simplifyError", "geometricErrorFactor"] },
-      { "title": "坐标系", "fields": ["upAxis"] }
+      { "title": "LOD", "description": "父节点低模与误差", "fields": ["simplifyParents", "simplifyError", "weldTolerance", "geometricErrorFactor"] },
+      { "title": "坐标系", "fields": ["upAxis"] },
+      { "title": "首屏", "description": "根节点加载策略", "fields": ["rootContent", "rootTriangles"] },
+      { "title": "输出优化", "description": "贴图共享与几何压缩", "fields": ["shareTextures", "compressTiles", "compressLevel"] }
     ]
   },
   "output": {

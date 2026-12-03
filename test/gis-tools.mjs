@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DATA_PROCESSING = path.resolve(ROOT, '..', 'DataProcessing');
+const DATA_PROCESSING = path.resolve(ROOT, 'DataProcessing');
 const TERRAIN = path.join(DATA_PROCESSING, 'Terrain');
 const RELEASE = path.join(TERRAIN, 'release');
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'dtool-gis-'));
@@ -607,6 +607,15 @@ async function main() {
       Object.values(result.tilesByLevel).reduce((sum, value) => sum + value, 0) === result.tileCount,
       `按层级统计之和应等于瓦片总数：${JSON.stringify(result.tilesByLevel)}`,
     );
+    // LOD 金字塔健康度：根片不超过预算的 2 倍；所有瓦片三角形合计不超过模型的 3 倍
+    ok(
+      result.trianglesByLevel['0'] <= result.maxTrianglesPerTile * 2,
+      `根片三角面应接近预算（≤ ${result.maxTrianglesPerTile * 2}），实际 ${result.trianglesByLevel['0']}`,
+    );
+    ok(
+      result.duplicationFactor < 3,
+      `几何重复系数应 < 3（正常金字塔约 1.5~2.5），实际 ${result.duplicationFactor}×`,
+    );
 
     tilesetPath = path.join(task.workDir, 'output', 'tileset.json');
     ok(fs.existsSync(tilesetPath), 'tileset.json 应存在');
@@ -669,7 +678,12 @@ async function main() {
 
     // 这份模型的 extensionsRequired 里会有 KHR_mesh_quantization / EXT_meshopt_compression / EXT_texture_webp，
     // 切片器必须都能读（注册扩展 + 反量化 + meshopt 解码），并且瓦片要保留贴图扩展
-    const tiled = await submit('model-to-3dtiles', { input: model.absolutePath, maxTrianglesPerTile: 150 });
+    // 这里专门验证"输入带扩展的模型能切片且贴图不丢"，所以用 budget 让根瓦片带材质贴图
+    const tiled = await submit('model-to-3dtiles', {
+      input: model.absolutePath,
+      maxTrianglesPerTile: 150,
+      rootContent: 'budget',
+    });
     const progress = await waitForTask(tiled.id, ['succeeded', 'failed'], 300000);
     ok(progress.status === 'succeeded', `切片应成功，实际 ${progress.status}：${progress.error?.message ?? ''}`);
 
@@ -686,9 +700,34 @@ async function main() {
       (tileJson.images ?? []).some((image) => image.mimeType === 'image/webp'),
       `瓦片应保留 WebP 贴图：${JSON.stringify(tileJson.images)}`,
     );
+    // 贴图共享：同一张图只落一份文件，但被多个瓦片引用
+    const texturesDir = path.join(path.dirname(path.join(tiled.workDir, 'output', 'tileset.json')), 'textures');
+    ok(fs.existsSync(texturesDir), `应生成共享贴图目录：${texturesDir}`);
+    const textureFiles = fs.readdirSync(texturesDir);
+    let textureRefs = 0;
+    for (const tileName of fs.readdirSync(path.join(tiled.workDir, 'output', 'tiles'))) {
+      const buffer = fs.readFileSync(path.join(tiled.workDir, 'output', 'tiles', tileName));
+      const json = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString('utf8'));
+      for (const image of json.images ?? []) {
+        textureRefs += 1;
+        ok(image.uri?.startsWith('../textures/'), `贴图应引用共享目录而不是内嵌：${JSON.stringify(image)}`);
+      }
+    }
+    ok(textureFiles.length >= 1, `共享贴图目录应有文件：${textureFiles.length}`);
+    ok(textureRefs > textureFiles.length, `同一张贴图应被多个瓦片共享引用（引用 ${textureRefs} 次 / 文件 ${textureFiles.length} 份）`);
     ok(
-      !(tileJson.extensionsRequired ?? []).includes('EXT_meshopt_compression'),
-      '瓦片几何已解压，不应再声明 meshopt 压缩扩展',
+      tiledDetail.body.result.textureBytes < tiledDetail.body.result.tileBytes,
+      `共享贴图应远小于瓦片本身：贴图 ${tiledDetail.body.result.textureBytes} / 瓦片 ${tiledDetail.body.result.tileBytes}`,
+    );
+
+    // 几何压缩：瓦片应声明 meshopt 压缩与量化
+    ok(
+      (tileJson.extensionsRequired ?? []).includes('EXT_meshopt_compression'),
+      `瓦片几何应做 meshopt 压缩：${JSON.stringify(tileJson.extensionsRequired)}`,
+    );
+    ok(
+      (tileJson.extensionsRequired ?? []).includes('KHR_mesh_quantization'),
+      `瓦片几何应量化：${JSON.stringify(tileJson.extensionsRequired)}`,
     );
     ok(
       tiledDetail.body.result.extensionsRequired.includes('EXT_texture_webp'),
@@ -696,8 +735,80 @@ async function main() {
     );
   });
 
+  await test('碎片化 + 未焊接网格（BIM 常见形态）也要产出健康金字塔', async () => {
+    // 复现真实模型的病态特征：顶点按属性拆开（未焊接）+ 高频细节
+    const messy = path.join(FIXTURE_DIR, 'messy.glb');
+    const generator = spawnSync(
+      process.execPath,
+      [path.join(ROOT, 'tools', 'model-to-3dtiles', 'make-test-model.mjs'), messy, '40', '--unwelded', '--noise'],
+      { encoding: 'utf8' },
+    );
+    ok(generator.status === 0 && fs.existsSync(messy), `生成碎片化模型失败：${generator.stderr || generator.stdout}`);
+
+    const task = await submit('model-to-3dtiles', { input: messy, maxTrianglesPerTile: 200, maxDepth: 4 });
+    const progress = await waitForTask(task.id, ['succeeded', 'failed'], 300000);
+    ok(progress.status === 'succeeded', `切片应成功：${progress.error?.message ?? ''}`);
+    const detail = await api('GET', `/api/v1/tasks/${task.id}`);
+    const result = detail.body.result;
+    ok(result.tileCount > 1, `应切成多个瓦片：${JSON.stringify(result.tilesByLevel)}`);
+    ok(
+      result.duplicationFactor < 3,
+      `未焊接网格也必须能简化（重复系数应 < 3），实际 ${result.duplicationFactor}×；` +
+        `每层三角面 ${JSON.stringify(result.trianglesByLevel)}`,
+    );
+    ok(
+      result.trianglesByLevel['0'] <= 200 * 2,
+      `根片应被简化到接近预算，实际 ${result.trianglesByLevel['0']}`,
+    );
+  });
+  await test('首屏策略：coarse 只给低模预览、none 不给根内容、单瓦片模型仍必须有内容', async () => {
+    const model = path.join(FIXTURE_DIR, 'grid.glb');
+    if (!fs.existsSync(model)) {
+      const generator = spawnSync(
+        process.execPath,
+        [path.join(ROOT, 'tools', 'model-to-3dtiles', 'make-test-model.mjs'), model, '40'],
+        { encoding: 'utf8' },
+      );
+      ok(generator.status === 0, `生成模型失败：${generator.stderr}`);
+    }
+
+    // coarse：根瓦片应远小于 budget 模式
+    const coarse = await submit('model-to-3dtiles', {
+      input: model,
+      maxTrianglesPerTile: 300,
+      rootContent: 'coarse',
+      rootTriangles: 50,
+    });
+    await waitForTask(coarse.id, 'succeeded', 300000);
+    const coarseResult = (await api('GET', `/api/v1/tasks/${coarse.id}`)).body.result;
+    ok(coarseResult.rootContent === 'coarse', `应回报根节点策略：${coarseResult.rootContent}`);
+    ok(coarseResult.rootTileTriangles <= 300, `首屏预览应显著小于普通瓦片预算：${coarseResult.rootTileTriangles}`);
+    const coarseTileset = JSON.parse(
+      fs.readFileSync(path.join(coarse.workDir, 'output', 'tileset.json'), 'utf8'),
+    );
+    ok(coarseTileset.root.content?.uri, '预览模式下根节点仍应有内容（首屏要有东西可显示）');
+
+    // none：根节点不带 content，客户端直接遍历子瓦片
+    const none = await submit('model-to-3dtiles', { input: model, maxTrianglesPerTile: 300, rootContent: 'none' });
+    await waitForTask(none.id, 'succeeded', 300000);
+    const noneTileset = JSON.parse(fs.readFileSync(path.join(none.workDir, 'output', 'tileset.json'), 'utf8'));
+    ok(!noneTileset.root.content, 'rootContent=none 时根节点不应有 content');
+    ok(noneTileset.root.children?.length >= 2, '根节点应有多个子瓦片供并行加载');
+    const noneResult = (await api('GET', `/api/v1/tasks/${none.id}`)).body.result;
+    ok(noneResult.rootTileBytes === 0, `根节点不应产出文件：${noneResult.rootTileBytes}`);
+
+    // 边界：模型小到只有一片时，根节点必须保留内容（否则整份瓦片集什么都显示不出来）
+    const single = await submit('model-to-3dtiles', { input: model, maxTrianglesPerTile: 5000000, rootContent: 'none' });
+    await waitForTask(single.id, 'succeeded', 300000);
+    const singleTileset = JSON.parse(fs.readFileSync(path.join(single.workDir, 'output', 'tileset.json'), 'utf8'));
+    ok(singleTileset.root.content?.uri, '只有一片瓦片时根节点必须带内容');
+  });
   await test('（可选）官方 3d-tiles-validator 校验输出合规', async () => {
     const validator = findTilesValidator();
+    if (!tilesetPath) {
+      console.log('      （上一个切片用例未产出 tileset.json，跳过）');
+      return;
+    }
     if (!validator) {
       console.log('      （未安装 3d-tiles-validator，跳过；安装方式见 tools/model-to-3dtiles/README.md）');
       return;
