@@ -1,5 +1,6 @@
 #include "quantized_mesh.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -129,10 +130,18 @@ std::vector<uint8_t> encodeQuantizedMesh(const HeightGrid &grid) {
     StripLayout layout(n);
 
     // ---------- 顶点量化与 ECEF 坐标 ----------
-    double minH = grid.heights[0], maxH = grid.heights[0];
-    for (double h : grid.heights) {
-        minH = std::fmin(minH, h);
-        maxH = std::fmax(maxH, h);
+    // 高度范围优先取调用方给定的有效值范围（CesiumLab fillTile 语义：
+    // minH/maxH 只统计有效采样），未提供时从 heights 全量统计
+    double minH, maxH;
+    if (grid.hasRange) {
+        minH = grid.minH;
+        maxH = grid.maxH;
+    } else {
+        minH = maxH = grid.heights.empty() ? 0.0 : grid.heights[0];
+        for (double h : grid.heights) {
+            minH = std::fmin(minH, h);
+            maxH = std::fmax(maxH, h);
+        }
     }
     double hRange = maxH - minH;
 
@@ -148,9 +157,10 @@ std::vector<uint8_t> encodeQuantizedMesh(const HeightGrid &grid) {
             int id = layout.id(r, c);
             u[id] = (uint16_t)std::lround((double)c / (n - 1) * kQuantMax);
             v[id] = (uint16_t)std::lround((double)(n - 1 - r) / (n - 1) * kQuantMax);
-            hq[id] = hRange > 1e-9
-                         ? (uint16_t)std::lround((h - minH) / hRange * kQuantMax)
-                         : 0;
+            // 量化并钳制到 0..32767：空洞置 0 的点在有效值范围之下时
+            // 量化值为负，未钳制会回绕成大 uint16（顶点高度错乱）
+            long q = hRange > 1e-9 ? std::lround((h - minH) / hRange * kQuantMax) : 0L;
+            hq[id] = (uint16_t)std::clamp(q, 0L, (long)kQuantMax);
             Vec3 p = geodeticToEcef(lon, lat, h);
             ecef[id] = p;
             aabbMin.x = std::fmin(aabbMin.x, p.x);

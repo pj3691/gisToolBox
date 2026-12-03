@@ -62,14 +62,6 @@ private:
     bool srcHasSrs_ = true;
 };
 
-// 空洞填充：以有效值为 Dirichlet 边界，对 invalid 区域做 Gauss-Seidel
-// 调和扩散（拉普拉斯平滑），得到连续无跳变的补面；返回填充像素数。
-// 相比最近邻填充，可避免边界高程剧烈变化时洞内出现块状陡壁。
-// 仅作为"瓦片部分落在数据范围外"时的兜底；数据内部的 nodata 空洞
-// 应由 createFilledTempCopy 在数据级一次性填充（保证跨瓦片一致）。
-int fillHarmonic(std::vector<double> &heights, std::vector<char> &invalid, int n,
-                 int iterations = 300);
-
 /**
  * 数据级 nodata 预填充（ctb 官方要求用户自行完成的预处理，此处自动化）：
  * 生成源数据的 GTiff 临时副本，用 GDALFillNodata 按掩膜一次性填平所有

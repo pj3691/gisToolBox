@@ -50,7 +50,7 @@ const char *kHelp =
     "  --resampling <算法>  nearest|bilinear|cubic|cubicspline|average|...\n"
     "                       （默认 average）\n"
     "  --fill-distance <n>  nodata 预填充搜索半径（像素，默认 100）\n"
-    "  --no-fill            跳过 nodata 预填充（回退为逐瓦片独立填充）\n"
+    "  --no-fill            跳过 nodata 预填充（空洞就地置 0，CesiumLab 同款）\n"
     "  --resume             跳过已存在的瓦片（断点续切）\n"
     "  --threads <n>        并行线程数（默认 = CPU 核数）\n"
     "  --help               显示本帮助\n"
@@ -103,8 +103,10 @@ int main(int argc, char **argv) {
     if (opts.hasValue("nodata")) dem.overrideNoData(opts.getDouble("nodata", 0));
 
     // 数据级 nodata 预填充（ctb 要求用户自行完成的预处理，此处自动化）：
-    // 用 GDALFillNodata 一次性填平空洞，所有线程从填好的副本读取，
-    // 保证空洞跨瓦片时共享边界上的高程完全一致（逐瓦片独立填充会产生接缝台阶）
+    // 用 GDALFillNodata 一次性填平空洞，所有线程从填好的副本读取。
+    // 无接缝的关键：空洞填充与瓦片无关（位置的纯函数）——逐瓦片独立
+    // 填充/求解会因两侧有效数据不同产生接缝台阶。配套保证见 readGrid
+    // 的顶点对齐采样与切片循环内的残余空洞置 0。
     std::string workPath = input;
     std::string tempFill;
     if (dem.hasNoData() && !opts.hasFlag("no-fill")) {
@@ -119,7 +121,7 @@ int main(int argc, char **argv) {
             info("检测到 nodata：已用 GDALFillNodata 生成预填充临时副本（搜索半径 " +
                  std::to_string((int)fillDist) + " 像素）");
         } else {
-            warn("nodata 预填充失败，回退为逐瓦片独立填充（空洞跨瓦片处可能出现接缝）");
+            warn("nodata 预填充失败，空洞将就地置 0（CesiumLab 同款），大空洞区域可能出现平坦台地");
         }
     }
 
@@ -199,13 +201,24 @@ int main(int argc, char **argv) {
                 if (grid.validCount == 0) {
                     // 完全无数据的瓦片跳过
                 } else {
-                    if (grid.validCount < (int)grid.heights.size()) {
-                        fillHarmonic(grid.heights, grid.invalid, tileSize);
+                    // 残余空洞就地置 0（对齐 CesiumLab TileData::mesh 的
+                    // NODATA→0.0，docs/terrain-slice §4.4）：预填充已处理数据
+                    // 内部空洞，此处兜底数据边界外/超搜索半径的部分。
+                    // 不做逐瓦片调和填充——调和面依赖整块瓦片的有效数据，
+                    // 空洞跨缝时两侧边界条件不同 → 接缝凸起；置 0 只依赖
+                    // 位置，两侧结果恒一致。
+                    for (size_t i = 0; i < grid.heights.size(); ++i) {
+                        if (grid.invalid[i]) grid.heights[i] = 0.0;
                     }
                     HeightGrid hg;
                     hg.size = tileSize;
                     hg.heights = std::move(grid.heights);
                     hg.bounds = tb;
+                    // 量化范围只统计有效值（CesiumLab fillTile 语义），
+                    // 空洞 0 不拉宽量化区间
+                    hg.minH = grid.minH;
+                    hg.maxH = grid.maxH;
+                    hg.hasRange = true;
                     std::vector<uint8_t> blob = encodeQuantizedMesh(hg);
 
                     std::error_code ec;

@@ -193,8 +193,16 @@ RasterDem::Grid RasterDem::readGrid(const GeoBounds &window, int n, GDALResample
     GDALDatasetUniquePtr dst(
         mem->Create("", n, n, 1, GDT_Float64, nullptr));
 
-    double gt[6] = {window.west, window.width() / n, 0,
-                    window.north, 0, -window.height() / n};
+    // 顶点对齐采样（对齐 CesiumLab fillTile 的整数像素对齐思想，
+    // docs/terrain-slice/地形切片-算法逆向分析.md §4.3）：让目标像素中心
+    // 恰好落在网格顶点上（west + c*px），相邻瓦片共享边两侧读到完全相同
+    // 的源位置；warp 逐位置确定性计算，两侧输出逐位一致。
+    // 常规写法 gt[1]=width/n 时像素中心与顶点错开半像素，A 的东缘与
+    // 相邻瓦片的西缘各向内/外偏，共享边取到不同源像素 → 接缝凸起。
+    const double px = window.width() / (n - 1);
+    const double py = window.height() / (n - 1);
+    double gt[6] = {window.west - 0.5 * px, px, 0,
+                    window.north + 0.5 * py, 0, -py};
     dst->SetGeoTransform(gt);
     std::string wkt = wkt4326();
     dst->SetProjection(wkt.c_str());
@@ -269,44 +277,6 @@ RasterDem::Grid RasterDem::readGrid(const GeoBounds &window, int n, GDALResample
         grid.maxH = maxH;
     }
     return grid;
-}
-
-int fillHarmonic(std::vector<double> &heights, std::vector<char> &invalid, int n,
-                 int iterations) {
-    int holeCount = 0;
-    double sum = 0;
-    for (int i = 0; i < n * n; ++i) {
-        if (!invalid[i]) sum += heights[i];
-        else ++holeCount;
-    }
-    if (holeCount == 0) return 0;
-    // 初值：有效值均值（无有效值时无法填充）
-    double init = sum / (double)(n * n - holeCount);
-    for (int i = 0; i < n * n; ++i) {
-        if (invalid[i]) heights[i] = init;
-    }
-    // Gauss-Seidel 迭代：invalid 单元取四邻均值，逐步收敛到调和面
-    for (int it = 0; it < iterations; ++it) {
-        double maxDelta = 0;
-        for (int r = 0; r < n; ++r) {
-            for (int c = 0; c < n; ++c) {
-                int i = r * n + c;
-                if (!invalid[i]) continue;
-                double acc = 0;
-                int cnt = 0;
-                if (r > 0) { acc += heights[i - n]; ++cnt; }
-                if (r < n - 1) { acc += heights[i + n]; ++cnt; }
-                if (c > 0) { acc += heights[i - 1]; ++cnt; }
-                if (c < n - 1) { acc += heights[i + 1]; ++cnt; }
-                if (cnt == 0) continue;
-                double nv = acc / cnt;
-                maxDelta = std::fmax(maxDelta, std::fabs(nv - heights[i]));
-                heights[i] = nv;
-            }
-        }
-        if (maxDelta < 1e-4) break;
-    }
-    return holeCount;
 }
 
 std::string createFilledTempCopy(GDALDataset *src, double noData,
