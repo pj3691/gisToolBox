@@ -73,7 +73,7 @@ release/
 | `--nodata <v>` | 跟随源文件 | 覆盖源文件的 nodata 值（源无 nodata 标记时用此项指定） |
 | `--resampling <算法>` | `average` | 重采样算法，见 §6 |
 | `--fill-distance <n>` | `100` | nodata 预填充搜索半径（像素），见 §4.3 |
-| `--no-fill` | 关 | 跳过数据级 nodata 预填充，回退为逐瓦片独立填充 |
+| `--no-fill` | 关 | 跳过数据级 nodata 预填充，空洞就地置 0（CesiumLab 同款） |
 | `--resume` | 关 | 跳过输出目录中已存在的瓦片，用于大任务中断后续切 |
 | `--threads <n>` | CPU 核数 | 并行线程数 |
 | `--help` | — | 显示帮助 |
@@ -90,16 +90,24 @@ terrain-out/
 - **y 采用 TMS 约定：自南向北编号**（y=0 在最南），已写入 `layer.json` 的 `"scheme": "tms"`。这一点与影像切片**相反**，见 §7。
 - `layer.json` 关键字段：`format=quantized-mesh-1.0`、`scheme=tms`、`projection=EPSG:4326`、`bounds=[west,south,east,north]`、`minzoom/maxzoom`、`available`（逐级有效瓦片范围）。
 
-### 4.3 nodata 空洞处理
+### 4.3 nodata 空洞处理与无接缝保证
 
 工具默认执行 **数据级预填充**（等价于 ctb 官方要求用户在切片前自行运行的 `gdal_fillnodata`，此处已自动化）：
 
 1. 检测到源数据含 nodata 时，用 `GDALFillNodata` 在临时副本上一次性把空洞按搜索半径填平；
-2. 所有瓦片随后都从这份填好的副本读取，保证**空洞跨越瓦片边界时相邻瓦片共享边的高程完全一致**，不产生接缝台阶；
-3. 仅「瓦片部分落在数据范围外」的零散缺失由瓦片级调和扩散（拉普拉斯平滑）兜底；
+2. 所有瓦片随后都从这份填好的副本读取，空洞的填充值与瓦片无关；
+3. 预填充未覆盖的残余空洞（数据边界外、超出搜索半径）就地置 0——与 CesiumLab `TileData::mesh` 的 NODATA→0.0 同款；
 4. 结束后自动删除临时副本。
 
-调优：空洞较大填不满时增大 `--fill-distance`；确认数据无 nodata 或想自行预处理时用 `--no-fill` 关闭。
+**无接缝三保证**（缺一不可；任何"逐瓦片统计/求解"类操作都是接缝凸起的根源，伪代码依据见 `docs/terrain-slice/地形切片-算法逆向分析.md` §4/§7）：
+
+| 保证 | 本工具机制 | 对应 CesiumLab 实现 |
+|---|---|---|
+| 共享边同位置采样 | 瓦片网格顶点对齐（像素中心=顶点位置），相邻瓦片共享边读到相同源位置，GDAL warp 逐位置确定性 → 两侧输出逐位一致 | `fillTile` 整层共用整数像素原点 `(ix0,iy0)` |
+| 空洞处理与瓦片无关 | 数据级一次性预填充 + 残余就地置 0，不做逐瓦片调和填充 | 金字塔 `average` NODATA 感知均值 + `mesh` 的 NODATA→0 |
+| 量化范围只含有效值 | 瓦片 minH/maxH 只统计有效采样，空洞 0 不拉宽量化区间 | `fillTile` 中 `if (v != NODATA)` 才更新 minH/maxH |
+
+调优：空洞较大填不满时增大 `--fill-distance`；确认数据无 nodata 或想自行预处理时用 `--no-fill` 关闭（空洞将置 0，大空洞区域可能出现平坦台地）。
 
 ### 4.4 在 CesiumJS 中加载
 
