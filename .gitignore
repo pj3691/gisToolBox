@@ -15,3 +15,13 @@ uv.lock
 tools/_shared/gdal/
 tools/*/*.exe
 tools/*/*.dll
+
+# DataProcessing（工具源码库）：源码入库，构建产物与运行测试输出不入库
+DataProcessing/Terrain/test/tmp/
+DataProcessing/Terrain/test/*.png
+DataProcessing/Terrain/build/
+DataProcessing/Terrain/build-ctb-test/
+DataProcessing/Terrain/release/
+DataProcessing/Model/gltfpack.exe
+# 第三方参考源码，自带 .git（作为嵌入仓库无法直接入库）
+DataProcessing/RefSourceCode/

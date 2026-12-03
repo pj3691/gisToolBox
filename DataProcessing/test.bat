@@ -1,0 +1,1 @@
+.\Terrain\release\gis-terrain.exe -i Terrain\test\tmp\jx.tif -o Terrain\test\tmp\terrain-out

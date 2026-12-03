@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>GIS 切片目视验证 - CesiumJS</title>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.126/Build/Cesium/Cesium.js"></script>
+<link href="https://cesium.com/downloads/cesiumjs/releases/1.126/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<style>
+  html, body, #cesiumContainer { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
+  #hint {
+    position: absolute; top: 8px; left: 8px; z-index: 10;
+    background: rgba(0,0,0,.7); color: #fff; padding: 8px 12px;
+    font: 12px/1.6 "Microsoft YaHei", sans-serif; border-radius: 4px; max-width: 460px;
+  }
+  #hint code { color: #7ec8ff; }
+  #status { color: #9f9; }
+  #status .err { color: #f99; }
+</style>
+</head>
+<body>
+<div id="hint">
+  目视验证页：加载本地地形 <code>test/tmp/terrain-out</code> 与影像 <code>test/tmp/imagery-out</code>，
+  已禁用全部 Cesium ion 默认影像/地形（离线可用）。<br>
+  需通过 HTTP 访问：Terrain 目录下执行 <code>npx http-server -p 8080</code>，
+  打开 <code>http://localhost:8080/static/preview.html</code>
+  <div id="status">初始化中...</div>
+</div>
+<div id="cesiumContainer"></div>
+<script>
+(function () {
+  const statusEl = document.getElementById('status');
+  const log = (msg, isErr) => {
+    const div = document.createElement('div');
+    if (isErr) div.className = 'err';
+    div.textContent = msg;
+    statusEl.appendChild(div);
+  };
+
+  // 明确不使用 Cesium ion（禁用默认 token，杜绝 ion 请求 401）
+  Cesium.Ion.defaultAccessToken = '';
+
+  // 用 CesiumWidget 代替 Viewer：无任何默认影像/地形/小组件的 ion 依赖
+  const widget = new Cesium.CesiumWidget('cesiumContainer', {
+    baseLayer: false,                                        // 不加载默认影像（Bing/ion）
+    terrainProvider: new Cesium.EllipsoidTerrainProvider(),  // 不加载默认地形（CWT/ion）
+    creditContainer: document.createElement('div')           // 隐藏 credit 栏
+  });
+  const scene = widget.scene;
+  scene.globe.baseColor = Cesium.Color.fromCssColorString('#16242f');
+
+  // 本地地形（quantized-mesh）
+  Cesium.CesiumTerrainProvider.fromUrl('../test/tmp/terrain-out')
+    .then(tp => {
+      scene.terrainProvider = tp;
+      log('地形加载成功: terrain-out (quantized-mesh)');
+    })
+    .catch(e => log('地形加载失败: ' + (e && e.message ? e.message : e), true));
+
+  // 本地影像（XYZ JPEG，geodetic 剖分）
+  try {
+    scene.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({
+      url: '../test/tmp/imagery-out/{z}/{x}/{y}.jpg',
+      tilingScheme: new Cesium.GeographicTilingScheme(),
+      minimumLevel: 0,
+      maximumLevel: 10
+    }));
+    log('影像图层已添加: imagery-out (XYZ jpeg)');
+  } catch (e) {
+    log('影像加载失败: ' + (e && e.message ? e.message : e), true);
+  }
+
+  // 飞到测试数据范围（合成 DEM 覆盖区域）
+  scene.camera.flyTo({
+    destination: Cesium.Rectangle.fromDegrees(115.98, 38.95, 116.52, 39.65)
+  });
+})();
+</script>
+</body>
+</html>
