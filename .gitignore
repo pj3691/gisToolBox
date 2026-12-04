@@ -25,3 +25,6 @@ DataProcessing/Terrain/release/
 DataProcessing/Model/gltfpack.exe
 # 第三方参考源码，自带 .git（作为嵌入仓库无法直接入库）
 DataProcessing/RefSourceCode/
+
+# 本地留存的算法分析文档归档目录，不入库
+docs/reverse-engineering/
