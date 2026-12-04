@@ -25,7 +25,7 @@ struct HeightGrid {
     std::vector<double> heights; // size*size
     GeoBounds bounds;            // 瓦片经纬度范围
     // 有效值高程范围（对齐 CesiumLab fillTile：minH/maxH 只统计有效采样，
-    // 见 docs/terrain-slice/地形切片-算法逆向分析.md §4.3）；空洞置 0 的点
+    // 见 docs/reverse-engineering/terrain-slice/地形切片-算法逆向分析.md §4.3）；空洞置 0 的点
     // 不参与统计，避免空洞把量化区间拉宽、压缩真实地形的量化精度。
     // hasRange=false 时编码器回退为从 heights 全量统计。
     double minH = 0, maxH = 0;

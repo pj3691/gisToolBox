@@ -202,7 +202,7 @@ int main(int argc, char **argv) {
                     // 完全无数据的瓦片跳过
                 } else {
                     // 残余空洞就地置 0（对齐 CesiumLab TileData::mesh 的
-                    // NODATA→0.0，docs/terrain-slice §4.4）：预填充已处理数据
+                    // NODATA→0.0，docs/reverse-engineering/terrain-slice §4.4）：预填充已处理数据
                     // 内部空洞，此处兜底数据边界外/超搜索半径的部分。
                     // 不做逐瓦片调和填充——调和面依赖整块瓦片的有效数据，
                     // 空洞跨缝时两侧边界条件不同 → 接缝凸起；置 0 只依赖

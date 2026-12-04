@@ -194,7 +194,7 @@ RasterDem::Grid RasterDem::readGrid(const GeoBounds &window, int n, GDALResample
         mem->Create("", n, n, 1, GDT_Float64, nullptr));
 
     // 顶点对齐采样（对齐 CesiumLab fillTile 的整数像素对齐思想，
-    // docs/terrain-slice/地形切片-算法逆向分析.md §4.3）：让目标像素中心
+    // docs/reverse-engineering/terrain-slice/地形切片-算法逆向分析.md §4.3）：让目标像素中心
     // 恰好落在网格顶点上（west + c*px），相邻瓦片共享边两侧读到完全相同
     // 的源位置；warp 逐位置确定性计算，两侧输出逐位一致。
     // 常规写法 gt[1]=width/n 时像素中心与顶点错开半像素，A 的东缘与
